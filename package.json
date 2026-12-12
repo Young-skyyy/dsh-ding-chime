@@ -2,7 +2,7 @@
   "name": "@local/ding-chime",
   "version": "1.6.0",
   "private": true,
-  "description": "DSH completion chime with a system-tray mute switch and a voice picker.",
+  "description": "DSH chime for task completion and permission requests, with a system-tray mute switch and voice picker.",
   "license": "MIT",
   "type": "module",
   "repository": {

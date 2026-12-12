@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DingTalk Chime",
-    "description": "Plays a short \"ding-dong\" on this computer whenever a turn finishes."
+    "description": "Plays a short chime and flashes the DSH taskbar button when a turn finishes or DSH asks for permission."
   }
 }

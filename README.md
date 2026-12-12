@@ -1,12 +1,12 @@
-# DSH 完成提示音（ding-chime）
+# DSH 提示音（ding-chime）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-fbbf24.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
 ![DSH](https://img.shields.io/badge/DSH-plugin-4D6BFE)
 
-给 [DSH](https://github.com/deepseek-ai)（DeepSeek Harness）桌面版做的**任务完成提醒**插件：
+给 [DSH](https://github.com/deepseek-ai)（DeepSeek Harness）桌面版做的**任务完成和权限请求提醒**插件。
 
-> 每轮对话结束 → 响一声柔和的提示音 + 任务栏按钮闪一下；想安静就点托盘铃铛静音，还能在 10 种音色里挑。
+> 对话结束或 DSH 发出权限请求时，会播放提示音并闪烁任务栏按钮。点托盘铃铛可以静音，右键可切换音色。
 
 灵感来自 Codex 的「干完活响一声」，但这个实现是**系统级**的：声音在宿主机上播放，
 窗口最小化、切到别的应用、页面在后台都照响。
@@ -18,6 +18,7 @@
 | 能力 | 说明 |
 | --- | --- |
 | 完成提醒 | 会话从「运行中」回到「空闲」时响一次；一整轮只响一次，中间的多次工具调用不会连响 |
+| 权限请求提醒 | DSH 发出需要用户处理的权限请求时立即提示，子任务的权限请求也会提示。两种提醒共用音色和静音设置 |
 | 任务栏闪烁 | 用 Win32 `FlashWindowEx` 让 DSH 的任务栏按钮闪，切回窗口即停（窗口最小化也看得见） |
 | 音量自适应 | 先读 Windows 主音量，再按比例缩放波形，让实际听到的响度大致恒定：系统音量 100% 时它自己小声放，30% 时自动放大一点 |
 | 托盘控制 | 通知区域一个铃铛：左键静音/恢复，右键选音色、试听 |
@@ -115,7 +116,7 @@ powershell -ExecutionPolicy Bypass -File tools/import-sources.ps1
 
 ```
 DSH Host 进程
-├── index.js        监听 agent/status、agent/turn-stopping → 决定何时响；拉起托盘；提供本机静音路由
+├── index.js        监听 agent/status、agent/turn-stopping、approval/request；拉起托盘；提供本机静音路由
 │   ├── play.ps1    读主音量 → 算增益 → 缩放 PCM → SoundPlayer 播放（每次响铃一个短命进程）
 │   │   └── DshChime.cs   CoreAudio 读主音量 + WAV 缩放（Add-Type 在内存里编译）
 │   └── tray.ps1    WinForms NotifyIcon：状态图标、静音菜单、音效菜单、任务栏闪烁

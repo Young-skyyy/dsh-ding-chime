@@ -1,9 +1,9 @@
 /**
- * DingTalk-style completion chime.
+ * DingTalk-style chime for task completion and permission requests.
  *
  * Rings a short, soft "叮咚" on the machine that runs the Host when a top-level
- * agent finishes its turn. Sub-agent turns are ignored so delegation churn does
- * not ring the bell.
+ * agent finishes its turn or DSH asks for permission. Sub-agent completions
+ * are ignored by default.
  *
  * Volume: play.ps1 probes the Windows master volume and scales the chime so its
  * peak lands near `volume` percent no matter where the system slider sits.
@@ -53,7 +53,7 @@ const TRAY_ICON_ON = fileURLToPath(new URL('./assets/tray-on.png', import.meta.u
 const TRAY_ICON_OFF = fileURLToPath(new URL('./assets/tray-off.png', import.meta.url))
 const TRAY_ICON_RING = fileURLToPath(new URL('./assets/tray-ring.png', import.meta.url))
 
-/** Two completions closer than this are one event (fork / resume bursts). */
+/** Coalesce bursts of the same notification type. */
 const DEBOUNCE_MS = 700
 
 /** Never exceed this gain, so a nearly muted desktop cannot turn into a shout. */
@@ -113,7 +113,8 @@ function soundPath(value) {
 
 function readState() {
   try {
-    const parsed = JSON.parse(readFileSync(STATE_FILE, 'utf8'))
+    // Windows PowerShell writes a UTF-8 BOM when the tray saves its settings.
+    const parsed = JSON.parse(readFileSync(STATE_FILE, 'utf8').replace(/^\uFEFF/, ''))
     return {
       muted: parsed?.muted === true,
       sound: typeof parsed?.sound === 'string' ? parsed.sound : null,
@@ -312,7 +313,7 @@ export function apply(ctx, config = {}) {
 
   /** id -> 'running' (an interval we saw start) | 'dinged' (already announced) */
   const states = new Map()
-  let lastPlayedAt = 0
+  const lastPlayedAt = { completion: 0, approval: 0 }
 
   const isTopLevel = (id) => {
     if (config.subagents === true) return true
@@ -325,14 +326,14 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  const ding = () => {
+  const ding = (reason) => {
     // The tray may have muted or switched voices without telling us: re-read.
     const state = readState()
     muted = state.muted
     if (muted) return
     const now = Date.now()
-    if (now - lastPlayedAt < DEBOUNCE_MS) return
-    lastPlayedAt = now
+    if (now - lastPlayedAt[reason] < DEBOUNCE_MS) return
+    lastPlayedAt[reason] = now
     try {
       writeFileSync(EVENTS_FILE, JSON.stringify({ lastDing: now }), 'utf8')
     } catch {
@@ -354,7 +355,7 @@ export function apply(ctx, config = {}) {
       states.delete(id)
       if (previous === 'dinged') return
       if (!isTopLevel(id)) return
-      ding()
+      ding('completion')
     })
 
     const offStopping = ctx.on('agent/turn-stopping', ({ agent }) => {
@@ -364,8 +365,18 @@ export function apply(ctx, config = {}) {
       if (current === 'running' || current === 'dinged') return
       if (!isTopLevel(id)) return
       states.set(id, 'dinged')
-      ding()
+      ding('completion')
     })
+
+    // Run before the desktop answerer, which can settle without calling next().
+    const offApproval = ctx.on('approval/request', (request, next) => {
+      try {
+        if (!request.signal?.aborted) ding('approval')
+      } catch (error) {
+        logPlay(`approval notification failed: ${error?.message ?? error}`)
+      }
+      return next()
+    }, { prepend: true })
 
     const offDisposed = ctx.on('agent/disposed', ({ agent }) => {
       if (agent) states.delete(agent.id)
@@ -374,6 +385,7 @@ export function apply(ctx, config = {}) {
     return () => {
       offStatus()
       offStopping()
+      offApproval()
       offDisposed()
       states.clear()
     }
